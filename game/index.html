@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GOBBLE RUN: The Great Turkey Escape</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%238d4626' stroke='%23e8932c' stroke-width='3'/%3E%3Ccircle cx='16' cy='13' r='5' fill='%237a8a99'/%3E%3Ccircle cx='16' cy='21' r='3' fill='%23d92b2b'/%3E%3C/svg%3E" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js",
+        "three/addons/": "./vendor/addons/"
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #12081c;
+      font-family: 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+      color: #fff5e4;
+      user-select: none;
+    }
+    #stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+    }
+    #game {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    /* Screen vignettes */
+    #title-vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: none;
+      background: radial-gradient(ellipse at 50% 48%, rgba(16, 6, 18, 0) 46%, rgba(12, 4, 16, 0.72) 100%);
+    }
+    #danger-vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(ellipse at center, transparent 55%, rgba(200, 30, 20, 0.38) 100%);
+      transition: opacity 80ms linear;
+    }
+
+    /* HUD */
+    #hud {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      padding: 16px 22px;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 14px;
+    }
+    .hud-panel {
+      background: rgba(24, 10, 22, 0.68);
+      border: 1.5px solid rgba(255, 179, 107, 0.75);
+      border-radius: 14px;
+      padding: 10px 16px;
+      backdrop-filter: blur(6px);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+    .hud-row {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+    .hud-hearts {
+      font-size: 22px;
+      letter-spacing: 3px;
+      color: #ff4a4a;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+    }
+    .hud-stat-label {
+      font-size: 11px;
+      letter-spacing: 1px;
+      color: #d6b49c;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+    .hud-stat-value {
+      font-size: 24px;
+      font-weight: 900;
+      color: #ffd452;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transform-origin: center;
+    }
+    .hud-stat-value.pop {
+      animation: score-pop 0.18s ease-out;
+    }
+    @keyframes score-pop {
+      0% { transform: scale(1.22); color: #fff6b8; }
+      100% { transform: scale(1); }
+    }
+
+    .hud-center {
+      min-width: 280px;
+      max-width: 360px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .hud-center-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .level-chip {
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(255, 196, 86, 0.18);
+      border: 1px solid rgba(255, 200, 110, 0.65);
+      color: #ffe399;
+    }
+    .level-chip.flash {
+      animation: chip-flash 0.7s ease-out;
+    }
+    @keyframes chip-flash {
+      0% { background: rgba(255, 212, 82, 0.85); color: #240b12; transform: scale(1.08); }
+      100% { background: rgba(255, 196, 86, 0.18); color: #ffe399; transform: scale(1); }
+    }
+
+    .hud-gap-panel {
+      min-width: 245px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .hud-gap-panel.danger {
+      animation: danger-border 0.6s ease-in-out infinite alternate;
+    }
+    @keyframes danger-border {
+      0% {
+        border-color: rgba(255, 70, 58, 0.88);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 0 16px rgba(255, 50, 40, 0.55);
+      }
+      100% {
+        border-color: rgba(255, 140, 120, 0.95);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 0 24px rgba(255, 36, 26, 0.85);
+      }
+    }
+
+    .bar-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 800;
+      color: #ffe9cc;
+    }
+    .bar-track {
+      position: relative;
+      height: 10px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 6px;
+      transition: width 80ms linear;
+    }
+    #hud-dist-fill { background: linear-gradient(90deg, #ffae38, #5ce078); }
+    #hud-gap-fill { background: linear-gradient(90deg, #ff4242, #ffd452, #5ce078); }
+
+    .dist-track-wrap {
+      position: relative;
+      padding-bottom: 13px;
+    }
+    .dist-tick {
+      position: absolute;
+      top: 0;
+      bottom: 11px;
+      width: 2px;
+      background: rgba(255, 244, 224, 0.55);
+      pointer-events: none;
+    }
+    .dist-tick-label {
+      position: absolute;
+      top: 11px;
+      transform: translateX(-50%);
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: rgba(255, 226, 184, 0.78);
+    }
+    .gap-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .gap-bar-row .bar-track {
+      flex: 1;
+    }
+    .hat-icon {
+      width: 20px;
+      height: 15px;
+      flex-shrink: 0;
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+    }
+    .corn-icon {
+      width: 18px;
+      height: 22px;
+      flex-shrink: 0;
+      filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.5));
+    }
+
+    #hud-mute {
+      position: fixed;
+      right: 22px;
+      bottom: 16px;
+      z-index: 30;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 12px;
+      color: #d6b49c;
+      cursor: pointer;
+      pointer-events: auto;
+      appearance: none;
+    }
+    #hud-mute:hover {
+      color: #fff5e4;
+      border-color: rgba(255, 200, 130, 0.95);
+    }
+
+    /* Level Banner */
+    #level-banner {
+      position: absolute;
+      left: 50%;
+      top: 26%;
+      transform: translate(-50%, -18px);
+      pointer-events: none;
+      opacity: 0;
+      display: none;
+      text-align: center;
+      padding: 14px 40px;
+      border-radius: 999px;
+      background: rgba(22, 8, 22, 0.78);
+      border: 1.5px solid rgba(255, 196, 108, 0.8);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    }
+    #level-banner.show {
+      display: block;
+      animation: level-banner-anim 2.2s ease-in-out forwards;
+    }
+    #level-banner .level-big {
+      font-size: clamp(28px, 4vw, 44px);
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      background: linear-gradient(180deg, #fff3b0 0%, #ffc845 55%, #ff822e 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 3px 0 #2b0e18);
+    }
+    #level-banner .level-sub {
+      margin-top: 2px;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: #ffe8c8;
+    }
+    @keyframes level-banner-anim {
+      0% { opacity: 0; transform: translate(-50%, -24px) scale(0.94); }
+      16% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      86% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -12px) scale(0.98); }
+    }
+
+    /* Overlays */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 40px 24px 28px;
+      text-align: center;
+    }
+    .overlay-title {
+      font-size: clamp(50px, 7.6vw, 94px);
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      line-height: 1.02;
+      background: linear-gradient(180deg, #fff5b8 0%, #ffd043 45%, #ff6a22 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 5px 0 #2b0e18) drop-shadow(0 12px 26px rgba(0, 0, 0, 0.8));
+    }
+    #overlay-won .overlay-title {
+      background: linear-gradient(180deg, #d7ffbe 0%, #7bf088 52%, #e6b83c 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    #overlay-lost .overlay-title {
+      background: linear-gradient(180deg, #ffbe9e 0%, #ff5244 55%, #b8141a 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .overlay-subtitle {
+      margin-top: 10px;
+      display: inline-block;
+      background: rgba(24, 10, 22, 0.78);
+      border: 1.5px solid rgba(255, 198, 108, 0.78);
+      border-radius: 999px;
+      padding: 8px 24px;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #ffe9c4;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+    }
+    .end-subtitle {
+      letter-spacing: 0.03em;
+      text-transform: none;
+      font-size: 17px;
+    }
+
+    .title-bottom {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .overlay-cta {
+      display: inline-block;
+      padding: 14px 36px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #ffba42, #dc4e22);
+      border: 2.5px solid #fff2cc;
+      color: #240b12;
+      font-size: 19px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    }
+    #overlay-title .overlay-cta {
+      animation: cta-pulse 1.6s ease-in-out infinite;
+    }
+    @keyframes cta-pulse {
+      0%, 100% { transform: scale(1); opacity: 0.94; }
+      50% { transform: scale(1.045); opacity: 1; }
+    }
+
+    .controls-chips {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+    .ctrl-chip {
+      background: rgba(24, 10, 22, 0.68);
+      border: 1.5px solid rgba(255, 179, 107, 0.58);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #ffe8c8;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+
+    .settlement-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+      background: rgba(24, 10, 22, 0.72);
+      border: 1.5px solid rgba(255, 179, 107, 0.75);
+      border-radius: 20px;
+      padding: 26px 34px;
+      backdrop-filter: blur(8px);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 12px 32px rgba(0, 0, 0, 0.55);
+      margin: auto 0;
+    }
+    .stats-card {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(115px, 1fr));
+      gap: 16px;
+      width: 100%;
+    }
+    .stat-box {
+      background: rgba(14, 6, 16, 0.52);
+      border: 1px solid rgba(255, 179, 107, 0.35);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .stats-card .val {
+      margin-top: 4px;
+      font-size: 26px;
+      font-weight: 900;
+      color: #ffd452;
+    }
+    .stats-card .val.val-sm {
+      font-size: 16px;
+      line-height: 1.25;
+      color: #ffe6bf;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="game"></canvas>
+    <div id="title-vignette"></div>
+    <div id="danger-vignette"></div>
+
+    <div id="hud">
+      <div class="hud-top">
+        <div class="hud-panel hud-row">
+          <div>
+            <div class="hud-stat-label">Lives</div>
+            <div id="hud-hearts" class="hud-hearts">&#9829;&#9829;&#9829;</div>
+          </div>
+          <div>
+            <div class="hud-stat-label">Score</div>
+            <div id="hud-score" class="hud-stat-value">0</div>
+          </div>
+          <div>
+            <div class="hud-stat-label">Corn</div>
+            <div class="hud-stat-value">
+              <svg class="corn-icon" viewBox="0 0 24 28" aria-hidden="true">
+                <ellipse cx="12" cy="11" rx="5.5" ry="9" fill="#ffd23f" stroke="#c98014" stroke-width="1.3"/>
+                <path d="M12 6 v10 M8.5 9 h7 M8 13 h8" stroke="#e59a1a" stroke-width="1.1" stroke-linecap="round"/>
+                <path d="M7 13 C5 19, 8 24, 12 26 C10 21, 10 17, 11 14 Z" fill="#469636"/>
+                <path d="M17 13 C19 19, 16 24, 12 26 C14 21, 14 17, 13 14 Z" fill="#5eb447"/>
+              </svg>
+              <span id="hud-corn">0</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="hud-dist-panel" class="hud-panel hud-center">
+          <div class="hud-center-head">
+            <span id="hud-level-chip" class="level-chip">LV 1 &middot; FARM</span>
+            <span id="hud-dist-text" style="font-size:12px;font-weight:800;color:#ffe9cc;">0 / 1000 m</span>
+          </div>
+          <div class="dist-track-wrap">
+            <div class="bar-track"><div id="hud-dist-fill" class="bar-fill"></div></div>
+            <div class="dist-tick" style="left:35%;"></div>
+            <div class="dist-tick-label" style="left:35%;">L2</div>
+            <div class="dist-tick" style="left:70%;"></div>
+            <div class="dist-tick-label" style="left:70%;">L3</div>
+          </div>
+        </div>
+
+        <div id="hud-gap-panel" class="hud-panel hud-gap-panel">
+          <div class="bar-head">
+            <span>FARMER HANK LEAD</span>
+            <span id="hud-gap-text">15.0 m</span>
+          </div>
+          <div class="gap-bar-row">
+            <svg class="hat-icon" viewBox="0 0 28 20" aria-hidden="true">
+              <path d="M8 12 L10 3 C12 2, 16 2, 18 3 L20 12 Z" fill="#3a1c22" stroke="#ffb36b" stroke-width="1.2"/>
+              <ellipse cx="14" cy="13.5" rx="12" ry="3.2" fill="#2a1118" stroke="#ffb36b" stroke-width="1.2"/>
+            </svg>
+            <div class="bar-track"><div id="hud-gap-fill" class="bar-fill"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="level-banner">
+      <div id="level-banner-big" class="level-big">LEVEL 1</div>
+      <div id="level-banner-sub" class="level-sub">FARM</div>
+    </div>
+
+    <div id="overlay-title" class="overlay">
+      <div>
+        <div class="overlay-title">GOBBLE RUN</div>
+        <div class="overlay-subtitle">THE GREAT TURKEY ESCAPE</div>
+      </div>
+      <div class="title-bottom">
+        <div class="overlay-cta">PRESS ENTER OR CLICK TO RUN</div>
+        <div class="controls-chips">
+          <span class="ctrl-chip">&#9664; &#9654; move</span>
+          <span class="ctrl-chip">&#9650; jump</span>
+          <span class="ctrl-chip">&#9660; slide</span>
+          <span class="ctrl-chip">corn = bonus</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="overlay-won" class="overlay">
+      <div class="settlement-panel">
+        <div>
+          <div class="overlay-title">ESCAPED!</div>
+          <div class="overlay-subtitle end-subtitle">Freedom in the pines &mdash; Hank eats mashed potatoes tonight.</div>
+        </div>
+        <div class="stats-card">
+          <div class="stat-box"><div class="hud-stat-label">Score</div><div id="won-score" class="val">0</div></div>
+          <div class="stat-box"><div class="hud-stat-label">Distance</div><div id="won-dist" class="val">1000 m</div></div>
+          <div class="stat-box"><div class="hud-stat-label">Corn</div><div id="won-corn" class="val">0</div></div>
+          <div class="stat-box"><div class="hud-stat-label">Time</div><div id="won-time" class="val">0.0 s</div></div>
+        </div>
+        <div class="overlay-cta">PRESS R TO RUN AGAIN</div>
+      </div>
+    </div>
+
+    <div id="overlay-lost" class="overlay">
+      <div class="settlement-panel">
+        <div>
+          <div class="overlay-title">CAUGHT!</div>
+          <div class="overlay-subtitle end-subtitle">Hank finally gets his Thanksgiving dinner&hellip;</div>
+        </div>
+        <div class="stats-card">
+          <div class="stat-box"><div class="hud-stat-label">Score</div><div id="lost-score" class="val">0</div></div>
+          <div class="stat-box"><div class="hud-stat-label">Distance</div><div id="lost-dist" class="val">0 m</div></div>
+          <div class="stat-box"><div class="hud-stat-label">Corn</div><div id="lost-corn" class="val">0</div></div>
+          <div class="stat-box"><div class="hud-stat-label">Fell In</div><div id="lost-level" class="val val-sm">LEVEL 1 &middot; FARM</div></div>
+        </div>
+        <div class="overlay-cta">PRESS R TO RUN AGAIN</div>
+      </div>
+    </div>
+
+    <button id="hud-mute" type="button" class="hud-panel">SOUND: MUTED (M)</button>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
